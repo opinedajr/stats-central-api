@@ -9,6 +9,7 @@ type Config struct {
 	Server   ServerConfig
 	Database DatabaseConfig
 	Logging  LoggingConfig
+	Provider ProviderConfig
 }
 
 type ServerConfig struct {
@@ -26,6 +27,13 @@ type DatabaseConfig struct {
 
 type LoggingConfig struct {
 	Level string `env:"LOG_LEVEL" envDefault:"error"`
+}
+
+type ProviderConfig struct {
+	Provider           string `env:"PROVIDER" envDefault:"apifootball"`
+	APIFootballKey     string `env:"API_FOOTBALL_KEY"`
+	APIFootballBaseURL string `env:"API_FOOTBALL_BASE_URL" envDefault:"https://v3.football.api-sports.io"`
+	OddsBookmakerID    int    `env:"ODDS_BOOKMAKER_ID" envDefault:"8"`
 }
 
 func Load() (*Config, error) {
