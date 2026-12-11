@@ -52,6 +52,9 @@ func (c *Client) RoundMatches(ctx context.Context, leagueID int64, seasonID int6
 
 	var fixtures []fixturePayload
 	if err := c.do(ctx, "/fixtures", params, &fixtures); err != nil {
+		if errors.Is(err, errNoContent) {
+			return []provider.MatchData{}, nil
+		}
 		return nil, err
 	}
 
@@ -179,6 +182,9 @@ func (c *Client) MatchStats(ctx context.Context, externalID int64, homeTeamID in
 
 	var teams []teamStatsPayload
 	if err := c.do(ctx, "/fixtures/statistics", params, &teams); err != nil {
+		if errors.Is(err, errNoContent) {
+			return []provider.PeriodStatsData{}, nil
+		}
 		return nil, err
 	}
 
@@ -319,6 +325,9 @@ func (c *Client) MatchGoals(ctx context.Context, externalID int64, homeTeamID in
 
 	var events []eventPayload
 	if err := c.do(ctx, "/fixtures/events", params, &events); err != nil {
+		if errors.Is(err, errNoContent) {
+			return []provider.GoalEventData{}, nil
+		}
 		return nil, err
 	}
 
@@ -408,35 +417,30 @@ func (c *Client) MatchOdds(ctx context.Context, externalID int64) (*provider.Odd
 }
 
 func mapOddValue(odds *provider.OddsData, betName string, value oddValuePayload) error {
-	parsed, err := strconv.ParseFloat(value.Odd, 64)
+	switch {
+	case betName == "Match Winner" && value.Value == "Home":
+		return assignOdd(&odds.HomeWin, value.Odd, betName)
+	case betName == "Match Winner" && value.Value == "Draw":
+		return assignOdd(&odds.Draw, value.Odd, betName)
+	case betName == "Match Winner" && value.Value == "Away":
+		return assignOdd(&odds.AwayWin, value.Odd, betName)
+	case betName == "Goals Over/Under" && value.Value == "Over" && value.Handicap != nil && *value.Handicap == "1.5":
+		return assignOdd(&odds.Over15, value.Odd, betName)
+	case betName == "Goals Over/Under" && value.Value == "Over" && value.Handicap != nil && *value.Handicap == "2.5":
+		return assignOdd(&odds.Over25, value.Odd, betName)
+	case betName == "Goals Over/Under" && value.Value == "Under" && value.Handicap != nil && *value.Handicap == "2.5":
+		return assignOdd(&odds.Under25, value.Odd, betName)
+	case betName == "Both Teams Score" && value.Value == "Yes":
+		return assignOdd(&odds.BothTeamsToScore, value.Odd, betName)
+	}
+	return nil
+}
+
+func assignOdd(target **float64, odd string, betName string) error {
+	parsed, err := strconv.ParseFloat(odd, 64)
 	if err != nil {
-		return fmt.Errorf("apifootball: invalid odd %q for %s: %w", value.Odd, betName, err)
+		return fmt.Errorf("apifootball: invalid odd %q for %s: %w", odd, betName, err)
 	}
-
-	switch betName {
-	case "Match Winner":
-		switch value.Value {
-		case "Home":
-			odds.HomeWin = &parsed
-		case "Draw":
-			odds.Draw = &parsed
-		case "Away":
-			odds.AwayWin = &parsed
-		}
-	case "Goals Over/Under":
-		switch {
-		case value.Value == "Over" && value.Handicap != nil && *value.Handicap == "1.5":
-			odds.Over15 = &parsed
-		case value.Value == "Over" && value.Handicap != nil && *value.Handicap == "2.5":
-			odds.Over25 = &parsed
-		case value.Value == "Under" && value.Handicap != nil && *value.Handicap == "2.5":
-			odds.Under25 = &parsed
-		}
-	case "Both Teams Score":
-		if value.Value == "Yes" {
-			odds.BothTeamsToScore = &parsed
-		}
-	}
-
+	*target = &parsed
 	return nil
 }

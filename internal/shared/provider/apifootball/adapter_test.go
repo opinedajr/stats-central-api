@@ -493,3 +493,143 @@ func TestClient_RequestFailures(t *testing.T) {
 		must.Nil(matches)
 	})
 }
+
+func TestClient_NoContentContract(t *testing.T) {
+	t.Run("round matches returns empty slice when round has no fixtures", func(t *testing.T) {
+		must := require.New(t)
+
+		client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+
+		matches, err := client.RoundMatches(context.Background(), 71, 2026, 99)
+
+		must.NoError(err)
+		must.Empty(matches)
+	})
+
+	t.Run("match stats returns empty slice when fixture has no statistics", func(t *testing.T) {
+		must := require.New(t)
+
+		client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+
+		periods, err := client.MatchStats(context.Background(), 1180725, 130)
+
+		must.NoError(err)
+		must.Empty(periods)
+	})
+
+	t.Run("match goals returns empty slice when fixture has no events", func(t *testing.T) {
+		must := require.New(t)
+
+		client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+
+		goals, err := client.MatchGoals(context.Background(), 1180725, 130)
+
+		must.NoError(err)
+		must.Empty(goals)
+	})
+}
+
+func TestClient_MatchOdds_UnmappedBets(t *testing.T) {
+	t.Run("ignores malformed odds from unmapped bets", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"errors": [],
+				"response": [
+					{
+						"fixture": {"id": 1180725},
+						"bookmakers": [
+							{
+								"id": 8,
+								"name": "Bet365",
+								"bets": [
+									{
+										"id": 6,
+										"name": "Goals Over/Under First Half",
+										"values": [
+											{"value": "Over", "odd": "N/A", "handicap": "0.5", "main": null}
+										]
+									},
+									{
+										"id": 11,
+										"name": "Handicap Result",
+										"values": [
+											{"value": "Home", "odd": "", "handicap": "-1", "main": null}
+										]
+									},
+									{
+										"id": 1,
+										"name": "Match Winner",
+										"values": [
+											{"value": "Home", "odd": "2.10", "main": null},
+											{"value": "Draw", "odd": "3.20", "main": null},
+											{"value": "Away", "odd": "3.40", "main": null}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}`))
+		})
+
+		odds, err := client.MatchOdds(context.Background(), 1180725)
+
+		must.NoError(err)
+		must.NotNil(odds)
+		must.NotNil(odds.HomeWin)
+		is.Equal(2.10, *odds.HomeWin)
+		must.NotNil(odds.Draw)
+		is.Equal(3.20, *odds.Draw)
+		must.NotNil(odds.AwayWin)
+		is.Equal(3.40, *odds.AwayWin)
+		is.Nil(odds.Over15)
+		is.Nil(odds.BothTeamsToScore)
+	})
+
+	t.Run("returns error on malformed odd from mapped bet", func(t *testing.T) {
+		must := require.New(t)
+
+		client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"errors": [],
+				"response": [
+					{
+						"fixture": {"id": 1180725},
+						"bookmakers": [
+							{
+								"id": 8,
+								"name": "Bet365",
+								"bets": [
+									{
+										"id": 1,
+										"name": "Match Winner",
+										"values": [
+											{"value": "Home", "odd": "N/A", "main": null}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}`))
+		})
+
+		odds, err := client.MatchOdds(context.Background(), 1180725)
+
+		must.Error(err)
+		must.Nil(odds)
+	})
+}
