@@ -57,6 +57,12 @@ func main() {
 			matches.DELETE("", container.MatchHandler().MethodNotAllowed)
 			matches.PATCH("", container.MatchHandler().MethodNotAllowed)
 		}
+
+		rounds := v1.Group("/rounds")
+		{
+			rounds.POST("", container.RoundsHandler().Import)
+			rounds.PUT("/update", container.RoundsHandler().Update)
+		}
 	}
 
 	log.Fatal(r.Run(":" + port))

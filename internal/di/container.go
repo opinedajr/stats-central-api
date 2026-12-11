@@ -10,27 +10,32 @@ import (
 	"github.com/opinedajr/stats-central-api/internal/healthcheck"
 	"github.com/opinedajr/stats-central-api/internal/infrastructure/database"
 	"github.com/opinedajr/stats-central-api/internal/match"
+	"github.com/opinedajr/stats-central-api/internal/rounds"
 	"github.com/opinedajr/stats-central-api/internal/shared/config"
 	sloglogger "github.com/opinedajr/stats-central-api/internal/shared/logger"
+	"github.com/opinedajr/stats-central-api/internal/shared/provider"
+	"github.com/opinedajr/stats-central-api/internal/shared/provider/apifootball"
 	"github.com/opinedajr/stats-central-api/internal/teams"
 	"github.com/opinedajr/stats-central-api/internal/tournament"
 )
 
 type Container struct {
-	config       *config.Config
-	logger       sloglogger.Logger
-	db           *gorm.DB
-	dbConn       database.DatabaseConnection
-	repositories *RepositoryDependencies
-	services     *ServiceDependencies
-	handlers     *HandlerDependencies
+	config           *config.Config
+	logger           sloglogger.Logger
+	db               *gorm.DB
+	dbConn           database.DatabaseConnection
+	externalProvider provider.Provider
+	repositories     *RepositoryDependencies
+	services         *ServiceDependencies
+	handlers         *HandlerDependencies
 }
 
 type RepositoryDependencies struct {
 	tournamentRepository tournament.Repository
-	teamsRepository       teams.Repository
-	matchRepository       match.Repository
-	statsRepository       analyse.StatsRepository
+	teamsRepository      teams.Repository
+	matchRepository      match.Repository
+	statsRepository      analyse.StatsRepository
+	roundsRepository     rounds.Repository
 }
 
 type HandlerDependencies struct {
@@ -39,6 +44,7 @@ type HandlerDependencies struct {
 	teamsHandler       *teams.TeamHandler
 	matchHandler       *match.MatchHandler
 	analyseHandler     *analyse.AnalyseHandler
+	roundsHandler      *rounds.Handler
 }
 
 type ServiceDependencies struct {
@@ -47,6 +53,7 @@ type ServiceDependencies struct {
 	teamsService       teams.Service
 	matchService       match.Service
 	analyseService     analyse.Service
+	roundsService      rounds.Service
 }
 
 func NewContainer() *Container {
@@ -198,4 +205,42 @@ func (c *Container) AnalyseHandler() *analyse.AnalyseHandler {
 		c.handlers.analyseHandler = analyse.NewAnalyseHandler(c.AnalyseService(), c.Logger())
 	}
 	return c.handlers.analyseHandler
+}
+
+func (c *Container) ExternalProvider() provider.Provider {
+	if c.externalProvider == nil {
+		cfg := c.Config().Provider
+		switch cfg.Provider {
+		case "apifootball":
+			client, err := apifootball.NewClient(cfg)
+			if err != nil {
+				panic("failed to create external provider: " + err.Error())
+			}
+			c.externalProvider = client
+		default:
+			panic(fmt.Sprintf("unsupported provider: %s", cfg.Provider))
+		}
+	}
+	return c.externalProvider
+}
+
+func (c *Container) RoundsRepository() rounds.Repository {
+	if c.repositories.roundsRepository == nil {
+		c.repositories.roundsRepository = rounds.NewMysqlRepository(c.DB())
+	}
+	return c.repositories.roundsRepository
+}
+
+func (c *Container) RoundsService() rounds.Service {
+	if c.services.roundsService == nil {
+		c.services.roundsService = rounds.NewService(c.RoundsRepository(), c.TournamentRepository(), c.TeamsRepository(), c.ExternalProvider(), c.Logger())
+	}
+	return c.services.roundsService
+}
+
+func (c *Container) RoundsHandler() *rounds.Handler {
+	if c.handlers.roundsHandler == nil {
+		c.handlers.roundsHandler = rounds.NewHandler(c.RoundsService(), c.Logger())
+	}
+	return c.handlers.roundsHandler
 }
