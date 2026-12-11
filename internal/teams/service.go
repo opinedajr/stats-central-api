@@ -55,12 +55,11 @@ func (s *service) GetTeamByID(ctx context.Context, id uint) (*TeamOutput, error)
 
 func toTeamOutput(team *Team) *TeamOutput {
 	return &TeamOutput{
-		ID:          team.ID,
-		Name:        team.Name,
-		Country:     team.Country,
-		SofascoreID: team.SofascoreID,
-		SokkerproID: team.SokkerproID,
-		CreatedAt:   team.CreatedAt,
-		UpdatedAt:   team.UpdatedAt,
+		ID:         team.ID,
+		Name:       team.Name,
+		Country:    team.Country,
+		ProviderID: team.ProviderID,
+		CreatedAt:  team.CreatedAt,
+		UpdatedAt:  team.UpdatedAt,
 	}
 }

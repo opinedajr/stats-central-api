@@ -47,8 +47,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name TEXT NOT NULL,
 			country TEXT NOT NULL DEFAULT '',
-			sofascore_id INTEGER,
-			sokkerpro_id INTEGER,
+			provider_id INTEGER,
 			created_at DATETIME,
 			updated_at DATETIME
 		)
