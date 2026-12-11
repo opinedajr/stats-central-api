@@ -47,7 +47,7 @@ func (r *mysqlRepository) FindUnfinishedMatches(ctx context.Context, tournamentI
 	var matches []*Match
 
 	err := r.db.WithContext(ctx).
-		Where("liga_id = ? AND temporada = ? AND status NOT IN (?, ?) AND tempo = ?", tournamentID, season, "finished", "fulltime", 3).
+		Where("liga_id = ? AND temporada = ? AND status <> ? AND tempo = ?", tournamentID, season, "finished", 3).
 		Order("id").
 		Limit(limit).
 		Find(&matches).Error

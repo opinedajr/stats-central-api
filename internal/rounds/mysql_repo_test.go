@@ -238,7 +238,7 @@ func TestMysqlRepository_FindUnfinishedMatches(t *testing.T) {
 		for _, m := range found {
 			ids = append(ids, *m.ProviderID)
 		}
-		is.ElementsMatch([]int64{1001, 1006}, ids)
+		is.ElementsMatch([]int64{1001, 1003, 1006}, ids)
 	})
 
 	t.Run("respects limit", func(t *testing.T) {
