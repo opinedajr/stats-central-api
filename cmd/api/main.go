@@ -68,6 +68,11 @@ func main() {
 		{
 			teamStats.PUT("", container.AnalyseHandler().RecalculateTeamStats)
 		}
+
+		methods := v1.Group("/methods")
+		{
+			methods.POST("/apply", container.MethodsHandler().Apply)
+		}
 	}
 
 	log.Fatal(r.Run(":" + port))
