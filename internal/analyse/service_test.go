@@ -13,6 +13,11 @@ import (
 type mockStatsRepository struct {
 	stats *TeamStatsEntity
 	err   error
+
+	listRoundTeamsFn   func(ctx context.Context, tournamentID uint, season string, round int) ([]RoundTeams, error)
+	getTeamAveragesFn  func(ctx context.Context, filter TeamAveragesFilter) (*TeamAverages, error)
+	getRecentMatchesFn func(ctx context.Context, filter TeamMatchesFilter) ([]FlagMatch, error)
+	upsertTeamStatsFn  func(ctx context.Context, stats *TeamStatsEntity) error
 }
 
 func (m *mockStatsRepository) GetTeamStats(ctx context.Context, teamID uint, tournamentID uint, season string) (*TeamStatsEntity, error) {
@@ -20,6 +25,38 @@ func (m *mockStatsRepository) GetTeamStats(ctx context.Context, teamID uint, tou
 		return nil, m.err
 	}
 	return m.stats, nil
+}
+
+func (m *mockStatsRepository) ListRoundTeams(ctx context.Context, tournamentID uint, season string, round int) ([]RoundTeams, error) {
+	if m.listRoundTeamsFn != nil {
+		return m.listRoundTeamsFn(ctx, tournamentID, season, round)
+	}
+	return []RoundTeams{}, nil
+}
+
+func (m *mockStatsRepository) GetTeamAverages(ctx context.Context, filter TeamAveragesFilter) (*TeamAverages, error) {
+	if m.getTeamAveragesFn != nil {
+		return m.getTeamAveragesFn(ctx, filter)
+	}
+	return &TeamAverages{}, nil
+}
+
+func (m *mockStatsRepository) GetRecentMatches(ctx context.Context, filter TeamMatchesFilter) ([]FlagMatch, error) {
+	if m.getRecentMatchesFn != nil {
+		return m.getRecentMatchesFn(ctx, filter)
+	}
+	return []FlagMatch{}, nil
+}
+
+func (m *mockStatsRepository) UpsertTeamStats(ctx context.Context, stats *TeamStatsEntity) error {
+	if m.upsertTeamStatsFn != nil {
+		return m.upsertTeamStatsFn(ctx, stats)
+	}
+	return nil
+}
+
+func intPtr(v int) *int {
+	return &v
 }
 
 type mockMatchRepository struct {
@@ -334,6 +371,167 @@ func TestAnalyseService_TeamTournamentAnalysis(t *testing.T) {
 		_, err := service.TeamTournamentAnalysis(ctx, 100, 1, "2024", 10)
 
 		assert.Error(t, err)
+	})
+}
+
+func TestAnalyseService_RecalculateTeamStats(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("recalculates and upserts stats for all round one teams", func(t *testing.T) {
+		averages := map[uint]*TeamAverages{
+			100: {
+				GoalsScoredHome:     2.0,
+				GoalsConcededHome:   1.0,
+				GoalsScoredAway:     1.0,
+				GoalsConcededAway:   1.5,
+				CornersScoredHome:   5.0,
+				CornersConcededHome: 4.0,
+				CornersScoredAway:   4.0,
+				CornersConcededAway: 5.0,
+			},
+			200: {
+				GoalsScoredHome:     1.0,
+				GoalsConcededHome:   1.0,
+				GoalsScoredAway:     1.0,
+				GoalsConcededAway:   1.0,
+				CornersScoredHome:   1.0,
+				CornersConcededHome: 1.0,
+				CornersScoredAway:   1.0,
+				CornersConcededAway: 1.0,
+			},
+		}
+
+		fullHome100 := []FlagMatch{
+			{Btts: 1, Over15: 1, Cantos85: 1, PrimeiroMarcar: intPtr(1), MinutoGol1: 15},
+			{Btts: 0, Over15: 0, Cantos85: 0, PrimeiroMarcar: intPtr(2), MinutoGol1: 30},
+		}
+		fullAway100 := []FlagMatch{
+			{Btts: 1, Over15: 1, Cantos85: 0, PrimeiroMarcar: intPtr(1), MinutoGol1: 10},
+		}
+		fullEither100 := append(append([]FlagMatch{}, fullHome100...), fullAway100...)
+		htHome100 := []FlagMatch{
+			{Over05: 1, Over15: 0},
+			{Over05: 1, Over15: 1},
+		}
+
+		var upserted []*TeamStatsEntity
+		statsRepo := &mockStatsRepository{
+			listRoundTeamsFn: func(ctx context.Context, tournamentID uint, season string, round int) ([]RoundTeams, error) {
+				return []RoundTeams{{HomeTeamID: 100, AwayTeamID: 200}}, nil
+			},
+			getTeamAveragesFn: func(ctx context.Context, filter TeamAveragesFilter) (*TeamAverages, error) {
+				return averages[filter.TeamID], nil
+			},
+			getRecentMatchesFn: func(ctx context.Context, filter TeamMatchesFilter) ([]FlagMatch, error) {
+				if filter.TeamID != 100 {
+					return []FlagMatch{}, nil
+				}
+				if filter.Tempo == 1 {
+					if filter.Side == SideHome {
+						return htHome100, nil
+					}
+					return []FlagMatch{}, nil
+				}
+				switch filter.Side {
+				case SideHome:
+					return fullHome100, nil
+				case SideAway:
+					return fullAway100, nil
+				default:
+					return fullEither100, nil
+				}
+			},
+			upsertTeamStatsFn: func(ctx context.Context, stats *TeamStatsEntity) error {
+				upserted = append(upserted, stats)
+				return nil
+			},
+		}
+
+		service := NewAnalyseService(statsRepo, &mockMatchRepository{}, &mockTeamsRepository{})
+
+		output, err := service.RecalculateTeamStats(ctx, RecalculateStatsInput{TournamentID: 1, Season: "2024", Round: 12})
+
+		require.NoError(t, err)
+		assert.Equal(t, uint(1), output.TournamentID)
+		assert.Equal(t, "2024", output.Season)
+		assert.Equal(t, 12, output.Round)
+		assert.Equal(t, 2, output.UpdatedTeams)
+		require.Len(t, upserted, 2)
+
+		team100 := upserted[0]
+		assert.Equal(t, uint(100), team100.TeamID)
+		assert.Equal(t, uint(1), team100.LeagueID)
+		assert.Equal(t, "2024", team100.Season)
+		assert.Equal(t, 2.0, *team100.AvgGoalsScoredHome)
+		assert.Equal(t, 1.5, *team100.AvgGoalsScored)
+		assert.Equal(t, 1.25, *team100.AvgGoalsConceded)
+		assert.Equal(t, 4.5, *team100.AvgCornersScored)
+		assert.Equal(t, 4.5, *team100.AvgCornersConceded)
+		assert.Equal(t, 0.5, *team100.FrequencyBTTSHome)
+		assert.Equal(t, 1.0, *team100.FrequencyBTTSAway)
+		assert.Equal(t, 0.67, *team100.FrequencyBTTS)
+		assert.Equal(t, 0.5, *team100.FrequencyOver15Home)
+		assert.Equal(t, 0.5, *team100.FrequencyCorners85Home)
+		assert.Equal(t, 1.0, *team100.FrequencyOver05HTHome)
+		assert.Equal(t, 0.5, *team100.FrequencyOver15HTHome)
+		assert.Equal(t, 0.5, *team100.FrequencyFirstToScoreHome)
+		assert.Equal(t, 0.0, *team100.FrequencyFirstToScoreAway)
+		assert.Equal(t, 0.5, *team100.FrequencyGoal20Home)
+		assert.Equal(t, 0.5, *team100.FrequencyGoal70Home)
+
+		team200 := upserted[1]
+		assert.Equal(t, uint(200), team200.TeamID)
+		assert.Equal(t, 1.0, *team200.AvgGoalsScored)
+		assert.Equal(t, 0.0, *team200.FrequencyBTTS)
+		assert.Equal(t, 0.0, *team200.FrequencyGoal20Home)
+	})
+
+	t.Run("returns ErrNoTeamsToAnalyze when round one has no teams", func(t *testing.T) {
+		statsRepo := &mockStatsRepository{
+			listRoundTeamsFn: func(ctx context.Context, tournamentID uint, season string, round int) ([]RoundTeams, error) {
+				return []RoundTeams{}, nil
+			},
+		}
+
+		service := NewAnalyseService(statsRepo, &mockMatchRepository{}, &mockTeamsRepository{})
+
+		_, err := service.RecalculateTeamStats(ctx, RecalculateStatsInput{TournamentID: 1, Season: "2024", Round: 12})
+
+		assert.ErrorIs(t, err, ErrNoTeamsToAnalyze)
+	})
+
+	t.Run("propagates error from averages", func(t *testing.T) {
+		statsRepo := &mockStatsRepository{
+			listRoundTeamsFn: func(ctx context.Context, tournamentID uint, season string, round int) ([]RoundTeams, error) {
+				return []RoundTeams{{HomeTeamID: 100, AwayTeamID: 200}}, nil
+			},
+			getTeamAveragesFn: func(ctx context.Context, filter TeamAveragesFilter) (*TeamAverages, error) {
+				return nil, ErrDatabaseError
+			},
+		}
+
+		service := NewAnalyseService(statsRepo, &mockMatchRepository{}, &mockTeamsRepository{})
+
+		_, err := service.RecalculateTeamStats(ctx, RecalculateStatsInput{TournamentID: 1, Season: "2024", Round: 12})
+
+		assert.ErrorIs(t, err, ErrDatabaseError)
+	})
+
+	t.Run("propagates error from upsert", func(t *testing.T) {
+		statsRepo := &mockStatsRepository{
+			listRoundTeamsFn: func(ctx context.Context, tournamentID uint, season string, round int) ([]RoundTeams, error) {
+				return []RoundTeams{{HomeTeamID: 100, AwayTeamID: 200}}, nil
+			},
+			upsertTeamStatsFn: func(ctx context.Context, stats *TeamStatsEntity) error {
+				return ErrDatabaseError
+			},
+		}
+
+		service := NewAnalyseService(statsRepo, &mockMatchRepository{}, &mockTeamsRepository{})
+
+		_, err := service.RecalculateTeamStats(ctx, RecalculateStatsInput{TournamentID: 1, Season: "2024", Round: 12})
+
+		assert.ErrorIs(t, err, ErrDatabaseError)
 	})
 }
 

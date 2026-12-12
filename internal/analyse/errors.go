@@ -10,6 +10,7 @@ var (
 	ErrTournamentNotFound = errors.New("tournament not found")
 	ErrStatsNotFound    = errors.New("stats not found")
 	ErrInvalidLastN     = errors.New("invalid last_n")
+	ErrNoTeamsToAnalyze = errors.New("no teams to analyze")
 	ErrDatabaseError    = errors.New("database error")
 )
 

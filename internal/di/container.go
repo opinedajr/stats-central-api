@@ -10,6 +10,7 @@ import (
 	"github.com/opinedajr/stats-central-api/internal/healthcheck"
 	"github.com/opinedajr/stats-central-api/internal/infrastructure/database"
 	"github.com/opinedajr/stats-central-api/internal/match"
+	"github.com/opinedajr/stats-central-api/internal/methods"
 	"github.com/opinedajr/stats-central-api/internal/rounds"
 	"github.com/opinedajr/stats-central-api/internal/shared/config"
 	sloglogger "github.com/opinedajr/stats-central-api/internal/shared/logger"
@@ -36,6 +37,7 @@ type RepositoryDependencies struct {
 	matchRepository      match.Repository
 	statsRepository      analyse.StatsRepository
 	roundsRepository     rounds.Repository
+	methodsRepository    methods.Repository
 }
 
 type HandlerDependencies struct {
@@ -45,6 +47,7 @@ type HandlerDependencies struct {
 	matchHandler       *match.MatchHandler
 	analyseHandler     *analyse.AnalyseHandler
 	roundsHandler      *rounds.Handler
+	methodsHandler     *methods.Handler
 }
 
 type ServiceDependencies struct {
@@ -54,6 +57,7 @@ type ServiceDependencies struct {
 	matchService       match.Service
 	analyseService     analyse.Service
 	roundsService      rounds.Service
+	methodsService     methods.Service
 }
 
 func NewContainer() *Container {
@@ -243,4 +247,25 @@ func (c *Container) RoundsHandler() *rounds.Handler {
 		c.handlers.roundsHandler = rounds.NewHandler(c.RoundsService(), c.Logger())
 	}
 	return c.handlers.roundsHandler
+}
+
+func (c *Container) MethodsRepository() methods.Repository {
+	if c.repositories.methodsRepository == nil {
+		c.repositories.methodsRepository = methods.NewMysqlRepository(c.DB())
+	}
+	return c.repositories.methodsRepository
+}
+
+func (c *Container) MethodsService() methods.Service {
+	if c.services.methodsService == nil {
+		c.services.methodsService = methods.NewService(c.MethodsRepository(), c.MatchService(), c.StatsRepository())
+	}
+	return c.services.methodsService
+}
+
+func (c *Container) MethodsHandler() *methods.Handler {
+	if c.handlers.methodsHandler == nil {
+		c.handlers.methodsHandler = methods.NewHandler(c.MethodsService(), c.Logger())
+	}
+	return c.handlers.methodsHandler
 }
