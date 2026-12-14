@@ -18,8 +18,9 @@ import (
 )
 
 type mockAnalyseService struct {
-	output AnalyseOutput
-	err    error
+	output       AnalyseOutput
+	recalcOutput *RecalculateStatsOutput
+	err          error
 }
 
 func (m *mockAnalyseService) TeamTournamentAnalysis(ctx context.Context, teamID uint, tournamentID uint, season string, lastN int) (AnalyseOutput, error) {
@@ -27,6 +28,13 @@ func (m *mockAnalyseService) TeamTournamentAnalysis(ctx context.Context, teamID 
 		return AnalyseOutput{}, m.err
 	}
 	return m.output, nil
+}
+
+func (m *mockAnalyseService) RecalculateTeamStats(ctx context.Context, input RecalculateStatsInput) (*RecalculateStatsOutput, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	return m.recalcOutput, nil
 }
 
 func setupTestRouter(handler *AnalyseHandler) *gin.Engine {
@@ -310,5 +318,101 @@ func TestAnalyseHandler_TeamTournamentAnalysis(t *testing.T) {
 
 		assert.NotNil(t, response.Error)
 		assert.Equal(t, "INTERNAL_ERROR", response.Error.Code)
+	})
+}
+
+func TestAnalyseHandler_RecalculateTeamStats(t *testing.T) {
+	t.Run("returns 200 with output on success", func(t *testing.T) {
+		mockService := &mockAnalyseService{
+			recalcOutput: &RecalculateStatsOutput{
+				TournamentID: 1,
+				Season:       "2024",
+				Round:        12,
+				UpdatedTeams: 20,
+			},
+		}
+		log := logger.NewLogger("info")
+		handler := NewAnalyseHandler(mockService, log)
+		router := setupTestRouter(handler)
+		router.PUT("/v1/team-stats", handler.RecalculateTeamStats)
+
+		body := `{"tournament_id": 1, "season": "2024", "round": 12}`
+		req, _ := http.NewRequest("PUT", "/v1/team-stats", bytes.NewBufferString(body))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusOK, w.Code)
+
+		var response api.Response[*RecalculateStatsOutput]
+		err := json.Unmarshal(w.Body.Bytes(), &response)
+		require.NoError(t, err)
+
+		assert.NotNil(t, response.Data)
+		assert.Equal(t, uint(1), response.Data.TournamentID)
+		assert.Equal(t, 20, response.Data.UpdatedTeams)
+	})
+
+	t.Run("returns 400 for invalid request body", func(t *testing.T) {
+		log := logger.NewLogger("info")
+		handler := NewAnalyseHandler(&mockAnalyseService{}, log)
+		router := setupTestRouter(handler)
+		router.PUT("/v1/team-stats", handler.RecalculateTeamStats)
+
+		req, _ := http.NewRequest("PUT", "/v1/team-stats", bytes.NewBufferString(`{"season": "2024"}`))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+
+		var response api.Response[struct{}]
+		err := json.Unmarshal(w.Body.Bytes(), &response)
+		require.NoError(t, err)
+
+		assert.NotNil(t, response.Error)
+		assert.Equal(t, "VALIDATION_ERROR", response.Error.Code)
+	})
+
+	t.Run("returns 400 when round one has no teams", func(t *testing.T) {
+		mockService := &mockAnalyseService{err: ErrNoTeamsToAnalyze}
+		log := logger.NewLogger("info")
+		handler := NewAnalyseHandler(mockService, log)
+		router := setupTestRouter(handler)
+		router.PUT("/v1/team-stats", handler.RecalculateTeamStats)
+
+		body := `{"tournament_id": 1, "season": "2024", "round": 12}`
+		req, _ := http.NewRequest("PUT", "/v1/team-stats", bytes.NewBufferString(body))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+
+		var response api.Response[struct{}]
+		err := json.Unmarshal(w.Body.Bytes(), &response)
+		require.NoError(t, err)
+
+		assert.NotNil(t, response.Error)
+		assert.Equal(t, "NO_TEAMS_TO_ANALYZE", response.Error.Code)
+	})
+
+	t.Run("returns 500 on database error", func(t *testing.T) {
+		mockService := &mockAnalyseService{err: ErrDatabaseError}
+		log := logger.NewLogger("info")
+		handler := NewAnalyseHandler(mockService, log)
+		router := setupTestRouter(handler)
+		router.PUT("/v1/team-stats", handler.RecalculateTeamStats)
+
+		body := `{"tournament_id": 1, "season": "2024", "round": 12}`
+		req, _ := http.NewRequest("PUT", "/v1/team-stats", bytes.NewBufferString(body))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+
+		var response api.Response[struct{}]
+		err := json.Unmarshal(w.Body.Bytes(), &response)
+		require.NoError(t, err)
+
+		assert.NotNil(t, response.Error)
+		assert.Equal(t, "DATABASE_ERROR", response.Error.Code)
 	})
 }

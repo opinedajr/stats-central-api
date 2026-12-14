@@ -8,6 +8,19 @@ type AnalyseInput struct {
 	LastN        int  `form:"last_n" binding:"omitempty,min=1,max=50"`
 }
 
+type RecalculateStatsInput struct {
+	TournamentID uint   `json:"tournament_id" binding:"required"`
+	Season       string `json:"season" binding:"required"`
+	Round        int    `json:"round" binding:"required,min=1"`
+}
+
+type RecalculateStatsOutput struct {
+	TournamentID uint   `json:"tournament_id"`
+	Season       string `json:"season"`
+	Round        int    `json:"round"`
+	UpdatedTeams int    `json:"updated_teams"`
+}
+
 type AnalyseOutput struct {
 	TeamID       uint         `json:"team_id"`
 	TournamentID uint         `json:"tournament_id"`

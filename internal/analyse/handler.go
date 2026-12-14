@@ -62,6 +62,33 @@ func (h *AnalyseHandler) TeamTournamentAnalysis(c *gin.Context) {
 	})
 }
 
+func (h *AnalyseHandler) RecalculateTeamStats(c *gin.Context) {
+	defer func() { _ = c.Request.Body.Close() }()
+	ctx := c.Request.Context()
+
+	var input RecalculateStatsInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		h.logger.Error(ctx, "invalid request body", "error", err)
+		c.JSON(http.StatusBadRequest, api.Response[struct{}]{
+			Error: &api.APIError{
+				Code:    "VALIDATION_ERROR",
+				Message: "Invalid request body",
+			},
+		})
+		return
+	}
+
+	output, err := h.service.RecalculateTeamStats(ctx, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, api.Response[*RecalculateStatsOutput]{
+		Data: output,
+	})
+}
+
 func (h *AnalyseHandler) handleError(c *gin.Context, err error) {
 	ctx := c.Request.Context()
 	switch {
@@ -70,6 +97,13 @@ func (h *AnalyseHandler) handleError(c *gin.Context, err error) {
 			Error: &api.APIError{
 				Code:    "INVALID_ID",
 				Message: "invalid id",
+			},
+		})
+	case errors.Is(err, ErrNoTeamsToAnalyze):
+		c.JSON(http.StatusBadRequest, api.Response[struct{}]{
+			Error: &api.APIError{
+				Code:    "NO_TEAMS_TO_ANALYZE",
+				Message: "no teams found for tournament and season",
 			},
 		})
 	case errors.Is(err, ErrTeamNotFound), errors.Is(err, ErrTournamentNotFound), errors.Is(err, ErrStatsNotFound):
