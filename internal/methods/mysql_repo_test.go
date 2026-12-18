@@ -118,6 +118,71 @@ func TestMysqlRepository_FindMethodWithSteps(t *testing.T) {
 	})
 }
 
+func TestMysqlRepository_ListMethods(t *testing.T) {
+	db := setupMethodsTestDB(t)
+	repo := NewMysqlRepository(db)
+	ctx := context.Background()
+
+	err := db.Exec(`INSERT INTO metodos (tipo, nome, alerta_chat) VALUES ('live', 'Bot over 0.5 HT', 'chat-1')`).Error
+	require.NoError(t, err)
+	err = db.Exec(`INSERT INTO metodos (tipo, nome, alerta_chat) VALUES ('pre-live', 'BTTS baixo', 'chat-2')`).Error
+	require.NoError(t, err)
+	err = db.Exec(`INSERT INTO metodos (tipo, nome) VALUES ('pre-live', 'Over 2.5')`).Error
+	require.NoError(t, err)
+
+	t.Run("returns all methods ordered by id ascending", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		metodos, err := repo.ListMethods(ctx, nil)
+
+		must.NoError(err)
+		is.Len(metodos, 3)
+		is.Equal(uint(1), metodos[0].ID)
+		is.Equal(uint(2), metodos[1].ID)
+		is.Equal(uint(3), metodos[2].ID)
+	})
+
+	t.Run("filters by tipo", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		tipo := "pre-live"
+		metodos, err := repo.ListMethods(ctx, &tipo)
+
+		must.NoError(err)
+		is.Len(metodos, 2)
+		is.Equal("pre-live", metodos[0].Tipo)
+		is.Equal("pre-live", metodos[1].Tipo)
+		is.Equal("BTTS baixo", metodos[0].Nome)
+		is.Equal("chat-2", metodos[0].AlertaChat)
+	})
+
+	t.Run("returns empty when no methods match", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		tipo := "unknown"
+		metodos, err := repo.ListMethods(ctx, &tipo)
+
+		must.NoError(err)
+		is.Empty(metodos)
+	})
+
+	t.Run("wraps database error", func(t *testing.T) {
+		is := assert.New(t)
+
+		brokenDB := setupMethodsTestDB(t)
+		require.NoError(t, brokenDB.Exec("DROP TABLE metodos").Error)
+		brokenRepo := NewMysqlRepository(brokenDB)
+
+		metodos, err := brokenRepo.ListMethods(ctx, nil)
+
+		is.Nil(metodos)
+		is.ErrorIs(err, ErrDatabaseError)
+	})
+}
+
 func TestMysqlRepository_FindRoboJogos(t *testing.T) {
 	db := setupMethodsTestDB(t)
 	repo := NewMysqlRepository(db)

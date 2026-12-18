@@ -3,6 +3,7 @@ package methods
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/opinedajr/stats-central-api/internal/analyse"
 	"github.com/opinedajr/stats-central-api/internal/match"
@@ -13,6 +14,7 @@ import (
 type mockRepository struct {
 	findMethodWithStepsFn func(ctx context.Context, methodID uint) (*Metodo, error)
 	findRoboJogosFn       func(ctx context.Context, matchID uint) ([]RoboJogo, error)
+	listMethodsFn         func(ctx context.Context, methodType *string) ([]Metodo, error)
 }
 
 func (m *mockRepository) FindMethodWithSteps(ctx context.Context, methodID uint) (*Metodo, error) {
@@ -27,6 +29,13 @@ func (m *mockRepository) FindRoboJogos(ctx context.Context, matchID uint) ([]Rob
 		return m.findRoboJogosFn(ctx, matchID)
 	}
 	return []RoboJogo{}, nil
+}
+
+func (m *mockRepository) ListMethods(ctx context.Context, methodType *string) ([]Metodo, error) {
+	if m.listMethodsFn != nil {
+		return m.listMethodsFn(ctx, methodType)
+	}
+	return []Metodo{}, nil
 }
 
 type mockMatchService struct {
@@ -402,5 +411,137 @@ func TestService_ApplyMethods(t *testing.T) {
 		_, err := service.ApplyMethods(ctx, input)
 
 		is.Error(err)
+	})
+}
+
+func TestService_ListMethods(t *testing.T) {
+	ctx := context.Background()
+
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	modified := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+
+	listedMetodos := []Metodo{
+		{ID: 1, Tipo: "pre-live", Nome: "BTTS baixo", AlertaChat: "chat-2", Created: &created, Modified: &modified},
+		{ID: 2, Tipo: "live", Nome: "Bot over 0.5 HT", AlertaChat: "chat-1"},
+	}
+
+	t.Run("maps methods to output", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		repo := &mockRepository{
+			listMethodsFn: func(ctx context.Context, methodType *string) ([]Metodo, error) {
+				return listedMetodos, nil
+			},
+		}
+
+		service := NewService(repo, &mockMatchService{}, &mockStatsRepository{})
+		outputs, err := service.ListMethods(ctx, ListMethodsInput{})
+
+		must.NoError(err)
+		is.Len(outputs, 2)
+
+		is.Equal(uint(1), outputs[0].ID)
+		is.Equal("pre-live", outputs[0].Type)
+		is.Equal("BTTS baixo", outputs[0].Name)
+		is.Equal("chat-2", outputs[0].AlertChat)
+		is.Equal(&created, outputs[0].CreatedAt)
+		is.Equal(&modified, outputs[0].UpdatedAt)
+
+		is.Equal("live", outputs[1].Type)
+		is.Nil(outputs[1].CreatedAt)
+		is.Nil(outputs[1].UpdatedAt)
+	})
+
+	t.Run("passes nil type to repository when filter is absent", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		var received *string
+		repo := &mockRepository{
+			listMethodsFn: func(ctx context.Context, methodType *string) ([]Metodo, error) {
+				received = methodType
+				return listedMetodos, nil
+			},
+		}
+
+		service := NewService(repo, &mockMatchService{}, &mockStatsRepository{})
+		_, err := service.ListMethods(ctx, ListMethodsInput{})
+
+		must.NoError(err)
+		is.Nil(received)
+	})
+
+	t.Run("passes valid type to repository", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		var received *string
+		repo := &mockRepository{
+			listMethodsFn: func(ctx context.Context, methodType *string) ([]Metodo, error) {
+				received = methodType
+				return listedMetodos[:1], nil
+			},
+		}
+
+		service := NewService(repo, &mockMatchService{}, &mockStatsRepository{})
+		_, err := service.ListMethods(ctx, ListMethodsInput{Type: "pre-live"})
+
+		must.NoError(err)
+		must.NotNil(received)
+		is.Equal("pre-live", *received)
+	})
+
+	t.Run("returns ErrInvalidMethodType for invalid type without querying the repository", func(t *testing.T) {
+		is := assert.New(t)
+
+		repoCalls := 0
+		repo := &mockRepository{
+			listMethodsFn: func(ctx context.Context, methodType *string) ([]Metodo, error) {
+				repoCalls++
+				return listedMetodos, nil
+			},
+		}
+
+		service := NewService(repo, &mockMatchService{}, &mockStatsRepository{})
+		outputs, err := service.ListMethods(ctx, ListMethodsInput{Type: "post-live"})
+
+		is.ErrorIs(err, ErrInvalidMethodType)
+		is.Nil(outputs)
+		is.Equal(0, repoCalls)
+	})
+
+	t.Run("returns empty slice when repository has no methods", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		repo := &mockRepository{
+			listMethodsFn: func(ctx context.Context, methodType *string) ([]Metodo, error) {
+				return []Metodo{}, nil
+			},
+		}
+
+		service := NewService(repo, &mockMatchService{}, &mockStatsRepository{})
+		outputs, err := service.ListMethods(ctx, ListMethodsInput{})
+
+		must.NoError(err)
+		is.NotNil(outputs)
+		is.Empty(outputs)
+	})
+
+	t.Run("propagates repository error", func(t *testing.T) {
+		is := assert.New(t)
+
+		repo := &mockRepository{
+			listMethodsFn: func(ctx context.Context, methodType *string) ([]Metodo, error) {
+				return nil, ErrDatabaseError
+			},
+		}
+
+		service := NewService(repo, &mockMatchService{}, &mockStatsRepository{})
+		outputs, err := service.ListMethods(ctx, ListMethodsInput{})
+
+		is.ErrorIs(err, ErrDatabaseError)
+		is.Nil(outputs)
 	})
 }

@@ -49,3 +49,19 @@ func (r *mysqlRepository) FindRoboJogos(ctx context.Context, matchID uint) ([]Ro
 
 	return jogos, nil
 }
+
+func (r *mysqlRepository) ListMethods(ctx context.Context, methodType *string) ([]Metodo, error) {
+	var metodos []Metodo
+
+	query := r.db.WithContext(ctx)
+	if methodType != nil {
+		query = query.Where("tipo = ?", *methodType)
+	}
+
+	err := query.Order("id ASC").Find(&metodos).Error
+	if err != nil {
+		return nil, WrapError(ErrDatabaseError, err.Error())
+	}
+
+	return metodos, nil
+}
