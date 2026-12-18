@@ -1,5 +1,24 @@
 package methods
 
+import "time"
+
+type ListMethodsInput struct {
+	Type string `form:"type"`
+}
+
+type MethodOutput struct {
+	ID         uint       `json:"id"`
+	Type       string     `json:"type"`
+	Name       string     `json:"name"`
+	AlertChat  string     `json:"alert_chat"`
+	CreatedAt  *time.Time `json:"created_at"`
+	UpdatedAt  *time.Time `json:"updated_at"`
+}
+
+type ListMethodsResponse struct {
+	Data []*MethodOutput `json:"data"`
+}
+
 type ApplyMethodsInput struct {
 	MethodID     uint   `json:"method_id" binding:"required"`
 	TournamentID uint   `json:"tournament_id" binding:"required"`
