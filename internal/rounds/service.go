@@ -1,13 +1,17 @@
 package rounds
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/opinedajr/stats-central-api/internal/match"
 	"github.com/opinedajr/stats-central-api/internal/shared/logger"
 	"github.com/opinedajr/stats-central-api/internal/shared/provider"
 	"github.com/opinedajr/stats-central-api/internal/teams"
@@ -20,28 +24,33 @@ const (
 	statusFulltime   = "fulltime"
 	statusFinished   = "finished"
 	statusNotStarted = "notstarted"
+	roundListPage    = 1
+	roundListSize    = 100
 )
 
 type Service interface {
 	ImportRound(ctx context.Context, input ImportRoundInput) (*ImportRoundOutput, error)
 	UpdateRound(ctx context.Context, input UpdateRoundInput) (*UpdateRoundOutput, error)
+	ListRoundMatches(ctx context.Context, input ListRoundMatchesInput) ([]*RoundMatchOutput, error)
 }
 
 type service struct {
 	repo        Repository
 	tournaments tournament.Repository
 	teamsRepo   teams.Repository
+	matches     match.Repository
 	provider    provider.Provider
 	logger      logger.Logger
 }
 
 var _ Service = (*service)(nil)
 
-func NewService(repo Repository, tournaments tournament.Repository, teamsRepo teams.Repository, prov provider.Provider, log logger.Logger) Service {
+func NewService(repo Repository, tournaments tournament.Repository, teamsRepo teams.Repository, matches match.Repository, prov provider.Provider, log logger.Logger) Service {
 	return &service{
 		repo:        repo,
 		tournaments: tournaments,
 		teamsRepo:   teamsRepo,
+		matches:     matches,
 		provider:    prov,
 		logger:      log,
 	}
@@ -490,4 +499,50 @@ func shotsPerGoal(shots int, goals int) *float64 {
 
 func round2(value float64) float64 {
 	return math.Round(value*100) / 100
+}
+
+func (s *service) ListRoundMatches(ctx context.Context, input ListRoundMatchesInput) ([]*RoundMatchOutput, error) {
+	season := strings.TrimSpace(input.Season)
+	if season == "" {
+		return nil, ErrInvalidSeason
+	}
+
+	matches, _, err := s.matches.List(ctx, match.MatchFilter{
+		TournamentID: &input.TournamentID,
+		Season:       &season,
+		Round:        &input.Round,
+	}, roundListPage, roundListSize)
+	if err != nil {
+		return nil, err
+	}
+
+	slices.SortStableFunc(matches, func(a *match.MatchEntity, b *match.MatchEntity) int {
+		return cmp.Compare(matchTimestamp(a), matchTimestamp(b))
+	})
+
+	outputs := make([]*RoundMatchOutput, len(matches))
+	for i, m := range matches {
+		outputs[i] = &RoundMatchOutput{
+			ID:            m.ID,
+			Round:         m.Round,
+			Season:        m.Season,
+			DateTimestamp: m.DateTimestamp,
+			Status:        m.Status,
+			HomeTeamID:    m.HomeTeamID,
+			HomeTeamName:  m.HomeTeamName,
+			HomeTeamGoals: m.HomeTeamGoals,
+			AwayTeamID:    m.AwayTeamID,
+			AwayTeamName:  m.AwayTeamName,
+			AwayTeamGoals: m.AwayTeamGoals,
+		}
+	}
+
+	return outputs, nil
+}
+
+func matchTimestamp(m *match.MatchEntity) int64 {
+	if m.DateTimestamp == nil {
+		return 0
+	}
+	return *m.DateTimestamp
 }

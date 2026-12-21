@@ -14,6 +14,7 @@ var (
 	ErrTournamentRoundNotUpdated = errors.New("tournament round not updated")
 	ErrTeamMissingProvider       = errors.New("team missing provider id")
 	ErrNoMatchesAvailable        = errors.New("no matches available")
+	ErrInvalidSeason             = errors.New("invalid season")
 )
 
 func WrapError(err error, message string) error {
