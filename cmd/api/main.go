@@ -71,6 +71,12 @@ func main() {
 
 		methods := v1.Group("/methods")
 		{
+			methods.GET("", container.MethodsHandler().List)
+			methods.POST("", container.MethodsHandler().MethodNotAllowed)
+			methods.PUT("", container.MethodsHandler().MethodNotAllowed)
+			methods.DELETE("", container.MethodsHandler().MethodNotAllowed)
+			methods.PATCH("", container.MethodsHandler().MethodNotAllowed)
+
 			methods.POST("/apply", container.MethodsHandler().Apply)
 		}
 	}

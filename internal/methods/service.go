@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 
 	"github.com/opinedajr/stats-central-api/internal/analyse"
 	"github.com/opinedajr/stats-central-api/internal/match"
@@ -13,6 +14,7 @@ const roundMatchesPageSize = 100
 
 type Service interface {
 	ApplyMethods(ctx context.Context, input ApplyMethodsInput) ([]*SelectedMatchOutput, error)
+	ListMethods(ctx context.Context, input ListMethodsInput) ([]*MethodOutput, error)
 }
 
 type service struct {
@@ -58,6 +60,37 @@ func (s *service) ApplyMethods(ctx context.Context, input ApplyMethodsInput) ([]
 	}
 
 	return selected, nil
+}
+
+func (s *service) ListMethods(ctx context.Context, input ListMethodsInput) ([]*MethodOutput, error) {
+	var methodType *string
+
+	trimmed := strings.TrimSpace(input.Type)
+	if trimmed != "" {
+		if trimmed != "pre-live" && trimmed != "live" {
+			return nil, ErrInvalidMethodType
+		}
+		methodType = &trimmed
+	}
+
+	metodos, err := s.repo.ListMethods(ctx, methodType)
+	if err != nil {
+		return nil, err
+	}
+
+	outputs := make([]*MethodOutput, len(metodos))
+	for i, metodo := range metodos {
+		outputs[i] = &MethodOutput{
+			ID:        metodo.ID,
+			Type:      metodo.Tipo,
+			Name:      metodo.Nome,
+			AlertChat: metodo.AlertaChat,
+			CreatedAt: metodo.Created,
+			UpdatedAt: metodo.Modified,
+		}
+	}
+
+	return outputs, nil
 }
 
 func (s *service) evaluateMatch(ctx context.Context, metodo *Metodo, m *match.MatchOutput, input ApplyMethodsInput) (*SelectedMatchOutput, bool, error) {
