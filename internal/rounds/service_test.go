@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/opinedajr/stats-central-api/internal/match"
 	"github.com/opinedajr/stats-central-api/internal/shared/logger"
 	"github.com/opinedajr/stats-central-api/internal/shared/provider"
 	"github.com/opinedajr/stats-central-api/internal/teams"
@@ -79,6 +80,33 @@ func (m *repositoryMock) UpdateTournamentRound(ctx context.Context, tournamentID
 		return nil
 	}
 	return m.updateTournamentRound(ctx, tournamentID, round)
+}
+
+type matchRepositoryMock struct {
+	listFn func(ctx context.Context, filter match.MatchFilter, page int, pageSize int) ([]*match.MatchEntity, int64, error)
+}
+
+func (m *matchRepositoryMock) List(ctx context.Context, filter match.MatchFilter, page int, pageSize int) ([]*match.MatchEntity, int64, error) {
+	if m.listFn == nil {
+		return []*match.MatchEntity{}, 0, nil
+	}
+	return m.listFn(ctx, filter, page, pageSize)
+}
+
+func (m *matchRepositoryMock) GetRecentMatches(ctx context.Context, teamID uint, tournamentID uint, season string, limit int) ([]*match.MatchEntity, error) {
+	return []*match.MatchEntity{}, nil
+}
+
+func (m *matchRepositoryMock) GetHomeStats(ctx context.Context, teamID uint, tournamentID uint, season string) (match.VenueStatsEntity, error) {
+	return match.VenueStatsEntity{}, nil
+}
+
+func (m *matchRepositoryMock) GetAwayStats(ctx context.Context, teamID uint, tournamentID uint, season string) (match.VenueStatsEntity, error) {
+	return match.VenueStatsEntity{}, nil
+}
+
+func (m *matchRepositoryMock) GetOverallStats(ctx context.Context, teamID uint, tournamentID uint, season string) (match.VenueStatsEntity, error) {
+	return match.VenueStatsEntity{}, nil
 }
 
 type tournamentRepositoryMock struct {
@@ -189,7 +217,7 @@ func activeTournament() *tournament.Tournament {
 }
 
 func newTestService(repo Repository, tournaments tournament.Repository, teamRepo teams.Repository, prov provider.Provider) Service {
-	return NewService(repo, tournaments, teamRepo, prov, logger.NewLogger("error"))
+	return NewService(repo, tournaments, teamRepo, &matchRepositoryMock{}, prov, logger.NewLogger("error"))
 }
 
 func TestService_ImportRound(t *testing.T) {
@@ -744,5 +772,142 @@ func TestService_UpdateRound(t *testing.T) {
 		must.Error(err)
 		must.Nil(output)
 		must.ErrorIs(err, ErrTournamentSeasonMissing)
+	})
+}
+
+func TestService_ListRoundMatches(t *testing.T) {
+	ctx := context.Background()
+
+	homeName := "Gremio"
+	awayName := "Corinthians"
+	thirdHomeName := "Flamengo"
+	thirdAwayName := "Palmeiras"
+	firstTimestamp := int64(1750000000)
+	secondTimestamp := int64(1750086400)
+	thirdTimestamp := int64(1750172800)
+
+	listedMatches := []*match.MatchEntity{
+		{ID: 3, LeagueID: 7, Season: "2026", Round: 17, DateTimestamp: &thirdTimestamp, Status: "fulltime", HomeTeamID: 132, HomeTeamGoals: 1, AwayTeamID: 133, AwayTeamGoals: 1, HomeTeamName: &thirdHomeName, AwayTeamName: &thirdAwayName},
+		{ID: 2, LeagueID: 7, Season: "2026", Round: 17, DateTimestamp: &secondTimestamp, Status: "notstarted", HomeTeamID: 134, HomeTeamGoals: 0, AwayTeamID: 135, AwayTeamGoals: 0},
+		{ID: 1, LeagueID: 7, Season: "2026", Round: 17, DateTimestamp: &firstTimestamp, Status: "finished", HomeTeamID: 130, HomeTeamGoals: 2, AwayTeamID: 131, AwayTeamGoals: 1, HomeTeamName: &homeName, AwayTeamName: &awayName},
+	}
+
+	newListService := func(matchRepo match.Repository) Service {
+		return NewService(&repositoryMock{}, &tournamentRepositoryMock{}, &teamsRepositoryMock{}, matchRepo, &providerMock{}, logger.NewLogger("error"))
+	}
+
+	t.Run("maps matches to flat dto ordered by date_timestamp asc", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		repo := &matchRepositoryMock{
+			listFn: func(ctx context.Context, filter match.MatchFilter, page int, pageSize int) ([]*match.MatchEntity, int64, error) {
+				return listedMatches, int64(len(listedMatches)), nil
+			},
+		}
+
+		svc := newListService(repo)
+		outputs, err := svc.ListRoundMatches(ctx, ListRoundMatchesInput{TournamentID: 7, Season: "2026", Round: 17})
+
+		must.NoError(err)
+		must.Len(outputs, 3)
+		is.Equal(uint(1), outputs[0].ID)
+		is.Equal(uint(2), outputs[1].ID)
+		is.Equal(uint(3), outputs[2].ID)
+
+		first := outputs[0]
+		is.Equal(17, first.Round)
+		is.Equal("2026", first.Season)
+		is.Equal(int64(1750000000), *first.DateTimestamp)
+		is.Equal("finished", first.Status)
+		is.Equal(uint(130), first.HomeTeamID)
+		is.Equal("Gremio", *first.HomeTeamName)
+		is.Equal(2, first.HomeTeamGoals)
+		is.Equal(uint(131), first.AwayTeamID)
+		is.Equal("Corinthians", *first.AwayTeamName)
+		is.Equal(1, first.AwayTeamGoals)
+
+		is.Nil(outputs[1].HomeTeamName)
+		is.Nil(outputs[1].AwayTeamName)
+	})
+
+	t.Run("delegates tournament season and round filters to the match repository", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		var received match.MatchFilter
+		var page int
+		repo := &matchRepositoryMock{
+			listFn: func(ctx context.Context, filter match.MatchFilter, requestedPage int, pageSize int) ([]*match.MatchEntity, int64, error) {
+				received = filter
+				page = requestedPage
+				return []*match.MatchEntity{}, 0, nil
+			},
+		}
+
+		svc := newListService(repo)
+		_, err := svc.ListRoundMatches(ctx, ListRoundMatchesInput{TournamentID: 7, Season: " 2026 ", Round: 17})
+
+		must.NoError(err)
+		must.NotNil(received.TournamentID)
+		is.Equal(uint(7), *received.TournamentID)
+		must.NotNil(received.Season)
+		is.Equal("2026", *received.Season)
+		must.NotNil(received.Round)
+		is.Equal(17, *received.Round)
+		is.Equal(1, page)
+	})
+
+	t.Run("returns empty slice without error when round has no matches", func(t *testing.T) {
+		is := assert.New(t)
+		must := require.New(t)
+
+		repo := &matchRepositoryMock{
+			listFn: func(ctx context.Context, filter match.MatchFilter, page int, pageSize int) ([]*match.MatchEntity, int64, error) {
+				return []*match.MatchEntity{}, 0, nil
+			},
+		}
+
+		svc := newListService(repo)
+		outputs, err := svc.ListRoundMatches(ctx, ListRoundMatchesInput{TournamentID: 7, Season: "2026", Round: 17})
+
+		must.NoError(err)
+		is.NotNil(outputs)
+		is.Empty(outputs)
+	})
+
+	t.Run("rejects season that is empty after trim without querying the repository", func(t *testing.T) {
+		is := assert.New(t)
+
+		repoCalls := 0
+		repo := &matchRepositoryMock{
+			listFn: func(ctx context.Context, filter match.MatchFilter, page int, pageSize int) ([]*match.MatchEntity, int64, error) {
+				repoCalls++
+				return []*match.MatchEntity{}, 0, nil
+			},
+		}
+
+		svc := newListService(repo)
+		outputs, err := svc.ListRoundMatches(ctx, ListRoundMatchesInput{TournamentID: 7, Season: "   ", Round: 17})
+
+		is.ErrorIs(err, ErrInvalidSeason)
+		is.Nil(outputs)
+		is.Equal(0, repoCalls)
+	})
+
+	t.Run("propagates repository error", func(t *testing.T) {
+		is := assert.New(t)
+
+		repo := &matchRepositoryMock{
+			listFn: func(ctx context.Context, filter match.MatchFilter, page int, pageSize int) ([]*match.MatchEntity, int64, error) {
+				return nil, 0, match.ErrDatabaseError
+			},
+		}
+
+		svc := newListService(repo)
+		outputs, err := svc.ListRoundMatches(ctx, ListRoundMatchesInput{TournamentID: 7, Season: "2026", Round: 17})
+
+		is.ErrorIs(err, match.ErrDatabaseError)
+		is.Nil(outputs)
 	})
 }

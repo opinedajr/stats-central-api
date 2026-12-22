@@ -60,7 +60,11 @@ func main() {
 
 		rounds := v1.Group("/rounds")
 		{
+			rounds.GET("", container.RoundsHandler().List)
 			rounds.POST("", container.RoundsHandler().Import)
+			rounds.PUT("", container.RoundsHandler().MethodNotAllowed)
+			rounds.DELETE("", container.RoundsHandler().MethodNotAllowed)
+			rounds.PATCH("", container.RoundsHandler().MethodNotAllowed)
 			rounds.PUT("/update", container.RoundsHandler().Update)
 		}
 

@@ -34,6 +34,9 @@ func TestLoad_Success(t *testing.T) {
 	})
 
 	t.Run("success - applies default values when env vars not set", func(t *testing.T) {
+		t.Setenv("SERVER_PORT", "")
+		t.Setenv("DB_DRIVER", "")
+		t.Setenv("LOG_LEVEL", "")
 		t.Setenv("DB_HOST", "localhost")
 		t.Setenv("DB_PORT", "5432")
 		t.Setenv("DB_USER", "postgres")

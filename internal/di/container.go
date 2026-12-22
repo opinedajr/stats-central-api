@@ -237,7 +237,7 @@ func (c *Container) RoundsRepository() rounds.Repository {
 
 func (c *Container) RoundsService() rounds.Service {
 	if c.services.roundsService == nil {
-		c.services.roundsService = rounds.NewService(c.RoundsRepository(), c.TournamentRepository(), c.TeamsRepository(), c.ExternalProvider(), c.Logger())
+		c.services.roundsService = rounds.NewService(c.RoundsRepository(), c.TournamentRepository(), c.TeamsRepository(), c.MatchRepository(), c.ExternalProvider(), c.Logger())
 	}
 	return c.services.roundsService
 }
