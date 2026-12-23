@@ -99,7 +99,7 @@ func (r *mysqlRepository) List(ctx context.Context, filter TournamentFilter, pag
 	offset := (page - 1) * pageSize
 
 	err = query.
-		Order("created_at DESC").
+		Order("country ASC").
 		Offset(offset).
 		Limit(pageSize).
 		Find(&tournaments).Error

@@ -92,8 +92,8 @@ func TestMysqlTournamentRepository_List(t *testing.T) {
 			Active:   true,
 		}
 		tournament2 := &Tournament{
-			Name:     "Championship",
-			Country:  "England",
+			Name:     "La Liga",
+			Country:  "Spain",
 			Division: &division2,
 			Season:   &season2,
 			Active:   true,
@@ -106,8 +106,42 @@ func TestMysqlTournamentRepository_List(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, int64(2), total)
 		assert.Len(t, tournaments, 2)
-		assert.Equal(t, "Championship", tournaments[0].Name)
-		assert.Equal(t, "Premier League", tournaments[1].Name)
+		assert.Equal(t, "Premier League", tournaments[0].Name)
+		assert.Equal(t, "La Liga", tournaments[1].Name)
+	})
+
+	t.Run("orders by country ascending regardless of insertion order", func(t *testing.T) {
+		db := setupSuite(t)
+		repo := NewMysqlRepository(db)
+		ctx := context.Background()
+
+		spain := &Tournament{
+			Name:    "La Liga",
+			Country: "Spain",
+			Active:  true,
+		}
+		england := &Tournament{
+			Name:    "Premier League",
+			Country: "England",
+			Active:  true,
+		}
+		argentina := &Tournament{
+			Name:    "Primera Division",
+			Country: "Argentina",
+			Active:  true,
+		}
+		require.NoError(t, repo.Create(ctx, spain))
+		require.NoError(t, repo.Create(ctx, england))
+		require.NoError(t, repo.Create(ctx, argentina))
+
+		tournaments, total, err := repo.List(ctx, TournamentFilter{}, 1, 20)
+
+		assert.NoError(t, err)
+		assert.Equal(t, int64(3), total)
+		assert.Len(t, tournaments, 3)
+		assert.Equal(t, "Argentina", tournaments[0].Country)
+		assert.Equal(t, "England", tournaments[1].Country)
+		assert.Equal(t, "Spain", tournaments[2].Country)
 	})
 
 	t.Run("empty result when no tournaments", func(t *testing.T) {

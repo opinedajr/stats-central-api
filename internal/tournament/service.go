@@ -132,14 +132,16 @@ func (s *service) UpdateTournamentStatus(ctx context.Context, id uint, active bo
 
 func toTournamentOutput(tournament *Tournament) *TournamentOutput {
 	return &TournamentOutput{
-		ID:        tournament.ID,
-		Name:      tournament.Name,
-		Country:   tournament.Country,
-		Division:  tournament.Division,
-		Season:    tournament.Season,
-		Round:     tournament.Round,
-		Active:    tournament.Active,
-		CreatedAt: tournament.CreatedAt,
-		UpdatedAt: tournament.UpdatedAt,
+		ID:               tournament.ID,
+		ProviderID:       tournament.ProviderID,
+		ProviderSeasonID: tournament.ProviderSeasonID,
+		Name:             tournament.Name,
+		Country:          tournament.Country,
+		Division:         tournament.Division,
+		Season:           tournament.Season,
+		Round:            tournament.Round,
+		Active:           tournament.Active,
+		CreatedAt:        tournament.CreatedAt,
+		UpdatedAt:        tournament.UpdatedAt,
 	}
 }
