@@ -146,6 +146,19 @@ func (s *E2ESuite) TestRounds_List_MissingRequiredQuery() {
 	errObj.Value("details").Object().Value("season").NotNull()
 }
 
+func (s *E2ESuite) TestRounds_List_InvalidRound() {
+	errObj := s.expect.GET("/v1/rounds").
+		WithQuery("tournament_id", e2eTournamentID).
+		WithQuery("season", e2eSeason).
+		WithQuery("round", 0).
+		Expect().
+		Status(http.StatusBadRequest).
+		JSON().Object().Value("error").Object()
+
+	errObj.Value("code").String().IsEqual("VALIDATION_ERROR")
+	errObj.Value("details").Object().Value("round").NotNull()
+}
+
 func (s *E2ESuite) TestRounds_List_EmptyRound() {
 	arr := s.expect.GET("/v1/rounds").
 		WithQuery("tournament_id", e2eTournamentID).
