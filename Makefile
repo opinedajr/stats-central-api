@@ -66,6 +66,10 @@ test-cover: ## Executa testes com cobertura
 	@go tool cover -html=coverage.out -o coverage.html
 	@echo "📊 Relatório de cobertura gerado: coverage.html"
 
+test-e2e: ## Executa os testes end-to-end (build tag integration)
+	@echo "🧪 Executando testes E2E..."
+	@go test -tags=integration -v ./test/e2e/...
+
 # Linting
 lint: ## Executa o linter
 	@echo "🔍 Executando linter..."

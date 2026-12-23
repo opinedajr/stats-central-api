@@ -4,15 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"testing"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
+
+	"github.com/opinedajr/stats-central-api/internal/shared/config"
+	"github.com/opinedajr/stats-central-api/internal/shared/logger"
 )
 
 type SQLiteDatabase struct {
-	t     *testing.T
+	cfg   config.DatabaseConfig
+	log   logger.Logger
 	db    *gorm.DB
 	sqlDB *sql.DB
 }
@@ -20,9 +23,10 @@ type SQLiteDatabase struct {
 var _ DatabaseConnection = (*SQLiteDatabase)(nil)
 var _ TestDatabaseConnection = (*SQLiteDatabase)(nil)
 
-func NewSQLiteDatabase(t *testing.T) *SQLiteDatabase {
+func NewSQLiteDatabase(cfg config.DatabaseConfig, log logger.Logger) *SQLiteDatabase {
 	return &SQLiteDatabase{
-		t: t,
+		cfg: cfg,
+		log: log,
 	}
 }
 
@@ -31,9 +35,7 @@ func (s *SQLiteDatabase) Connect(ctx context.Context) (*gorm.DB, error) {
 		return s.db, nil
 	}
 
-	s.t.Helper()
-
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db, err := gorm.Open(sqlite.Open(s.cfg.Name), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 	})
 	if err != nil {
@@ -45,11 +47,7 @@ func (s *SQLiteDatabase) Connect(ctx context.Context) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to get database instance: %w", err)
 	}
 
-	s.t.Cleanup(func() {
-		if err := sqlDB.Close(); err != nil {
-			s.t.Logf("warning: failed to close database connection: %v", err)
-		}
-	})
+	s.log.Info(ctx, "database connection established", "database", s.cfg.Name)
 
 	s.db = db
 	s.sqlDB = sqlDB

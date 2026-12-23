@@ -97,6 +97,8 @@ func (c *Container) DB() *gorm.DB {
 			dbConn = database.NewMySQLDatabase(c.Config().Database, c.Logger())
 		case "postgres":
 			dbConn = database.NewPostgresDatabase(c.Config().Database, c.Logger())
+		case "sqlite":
+			dbConn = database.NewSQLiteDatabase(c.Config().Database, c.Logger())
 		default:
 			panic(fmt.Sprintf("unsupported database driver: %s", c.Config().Database.Driver))
 		}
