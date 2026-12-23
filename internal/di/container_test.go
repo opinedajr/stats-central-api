@@ -2,6 +2,7 @@ package di
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -128,15 +129,22 @@ func TestContainer_DB(t *testing.T) {
 		}, "DB should panic with clear message for unsupported driver")
 	})
 
-	t.Run("panic - unknown database driver", func(t *testing.T) {
+	t.Run("success - creates sqlite connection when driver=sqlite", func(t *testing.T) {
 		setRequiredEnvVars(t)
 		t.Setenv("DB_DRIVER", "sqlite")
+		t.Setenv("DB_NAME", filepath.Join(t.TempDir(), "test.db"))
 
 		container := NewContainer()
+		db := container.DB()
 
-		assert.PanicsWithValue(t, "unsupported database driver: sqlite", func() {
-			container.DB()
-		}, "DB should panic with clear message for sqlite driver (not supported)")
+		assert.NotNil(t, db)
+
+		sqlDB, err := db.DB()
+		assert.NoError(t, err)
+		assert.NoError(t, sqlDB.Ping())
+		t.Cleanup(func() {
+			assert.NoError(t, sqlDB.Close())
+		})
 	})
 
 	t.Run("success - returns same db instance (singleton)", func(t *testing.T) {
