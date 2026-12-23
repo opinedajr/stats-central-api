@@ -54,7 +54,8 @@ Testing conventions (style, naming, mocks, prohibitions) are defined in `factory
 
 - Coverage target: >= 70%
 - Run with `make test`, `make test-v` or `make test-cover`
-- There is no integration-test Makefile target yet; integration tests only when explicitly requested
+- E2E tests live in `test/e2e` behind the `//go:build integration` tag; run with `make test-e2e` (`go test -tags=integration -v ./test/e2e/...`). The `make test`/`test-v`/`test-cover` targets never run the E2E suite
+- Every new endpoint must ship `[E2E]` scenarios in `test/e2e` (acceptance criteria use the `[E2E]` prefix). Suite pattern: testify suite + `httptest.Server` + `httpexpect/v2` + `goleak` in `TestMain` + SQLite configured only via env vars (`DB_DRIVER=sqlite`, `DB_NAME`, `SERVER_PORT=0`); schema via GORM `AutoMigrate`, routes registered through each feature's `RegisterRoutes`
 
 ## Skills Go (samber/cc-skills-golang)
 
