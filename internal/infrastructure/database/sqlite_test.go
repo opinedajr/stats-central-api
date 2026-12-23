@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/opinedajr/stats-central-api/internal/shared/config"
+	"github.com/opinedajr/stats-central-api/internal/shared/logger"
 )
 
 type TestUser struct {
@@ -13,12 +16,16 @@ type TestUser struct {
 	Email string
 }
 
+func newTestSQLiteDatabase(t *testing.T) *SQLiteDatabase {
+	t.Helper()
+	return NewSQLiteDatabase(config.DatabaseConfig{Name: ":memory:"}, logger.NewLogger("error"))
+}
+
 func TestNewSQLiteDatabase(t *testing.T) {
 	t.Run("success - creates SQLite database instance", func(t *testing.T) {
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
 
 		assert.NotNil(t, sqliteDB)
-		assert.NotNil(t, sqliteDB.t)
 		assert.Nil(t, sqliteDB.db)
 		assert.Nil(t, sqliteDB.sqlDB)
 	})
@@ -27,7 +34,10 @@ func TestNewSQLiteDatabase(t *testing.T) {
 func TestSQLiteDatabase_Connect(t *testing.T) {
 	t.Run("success - connects to in-memory database", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
+		t.Cleanup(func() {
+			assert.NoError(t, sqliteDB.Close())
+		})
 
 		db, err := sqliteDB.Connect(ctx)
 
@@ -39,7 +49,10 @@ func TestSQLiteDatabase_Connect(t *testing.T) {
 
 	t.Run("success - connect is idempotent (returns same instance)", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
+		t.Cleanup(func() {
+			assert.NoError(t, sqliteDB.Close())
+		})
 
 		db1, err1 := sqliteDB.Connect(ctx)
 		assert.NoError(t, err1)
@@ -54,7 +67,10 @@ func TestSQLiteDatabase_Connect(t *testing.T) {
 func TestSQLiteDatabase_Migrate(t *testing.T) {
 	t.Run("success - migrates single model", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
+		t.Cleanup(func() {
+			assert.NoError(t, sqliteDB.Close())
+		})
 
 		_, err := sqliteDB.Connect(ctx)
 		assert.NoError(t, err)
@@ -71,7 +87,10 @@ func TestSQLiteDatabase_Migrate(t *testing.T) {
 
 	t.Run("success - migrates multiple models", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
+		t.Cleanup(func() {
+			assert.NoError(t, sqliteDB.Close())
+		})
 
 		_, err := sqliteDB.Connect(ctx)
 		assert.NoError(t, err)
@@ -88,7 +107,7 @@ func TestSQLiteDatabase_Migrate(t *testing.T) {
 	})
 
 	t.Run("error - migrate without connection", func(t *testing.T) {
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
 
 		err := sqliteDB.Migrate(&TestUser{})
 
@@ -98,7 +117,10 @@ func TestSQLiteDatabase_Migrate(t *testing.T) {
 
 	t.Run("error - migrate with no models", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
+		t.Cleanup(func() {
+			assert.NoError(t, sqliteDB.Close())
+		})
 
 		_, err := sqliteDB.Connect(ctx)
 		assert.NoError(t, err)
@@ -113,7 +135,7 @@ func TestSQLiteDatabase_Migrate(t *testing.T) {
 func TestSQLiteDatabase_Close(t *testing.T) {
 	t.Run("success - closes connection", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
 
 		_, err := sqliteDB.Connect(ctx)
 		assert.NoError(t, err)
@@ -124,7 +146,7 @@ func TestSQLiteDatabase_Close(t *testing.T) {
 	})
 
 	t.Run("success - close without connection returns nil", func(t *testing.T) {
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
 
 		err := sqliteDB.Close()
 
@@ -135,7 +157,7 @@ func TestSQLiteDatabase_Close(t *testing.T) {
 func TestSQLiteDatabase_IntegrationWorkflow(t *testing.T) {
 	t.Run("success - full workflow (connect -> migrate -> query -> close)", func(t *testing.T) {
 		ctx := context.Background()
-		sqliteDB := NewSQLiteDatabase(t)
+		sqliteDB := newTestSQLiteDatabase(t)
 
 		db, err := sqliteDB.Connect(ctx)
 		assert.NoError(t, err)
