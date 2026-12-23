@@ -117,6 +117,7 @@ Migrations are managed using `golang-migrate`.
 - **Run all tests**: `make test`
 - **Run tests with verbose output**: `make test-v`
 - **Check test coverage**: `make test-cover`
+- **Run E2E tests**: `make test-e2e` (build tag `integration`, suite in `test/e2e` with SQLite in a temp dir; not run by `make test`)
 
 ## 📡 API Endpoints
 
@@ -152,6 +153,7 @@ Migrations are managed using `golang-migrate`.
 | `make test` | Run tests |
 | `make test-v` | Run tests with verbose output |
 | `make test-cover` | Generate coverage report |
+| `make test-e2e` | Run E2E tests (`test/e2e`, build tag `integration`) |
 | `make lint` | Run linter (golangci-lint) |
 | `make install-deps` | Install Go dependencies |
 | `make install-tools` | Install dev tools (reflex, golangci-lint) |
