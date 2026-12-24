@@ -284,6 +284,8 @@ func TestGetTournamentByID(t *testing.T) {
 				assert.Equal(tt, 1, *output.Division)
 				assert.Equal(tt, "2024-2025", *output.Season)
 				assert.True(tt, output.Active)
+				assert.Nil(tt, output.ProviderID)
+				assert.Nil(tt, output.ProviderSeasonID)
 			},
 		},
 		{
@@ -508,6 +510,8 @@ func TestToTournamentOutput(t *testing.T) {
 	division := 1
 	season := "2024-2025"
 	round := 15
+	providerID := 39
+	providerSeasonID := 57891
 
 	tests := []struct {
 		name   string
@@ -517,18 +521,22 @@ func TestToTournamentOutput(t *testing.T) {
 		{
 			name: "maps all fields correctly",
 			input: &Tournament{
-				ID:        123,
-				Name:      "Premier League",
-				Country:   "England",
-				Division:  &division,
-				Season:    &season,
-				Round:     &round,
-				Active:    true,
-				CreatedAt: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
-				UpdatedAt: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
+				ID:               123,
+				ProviderID:       &providerID,
+				ProviderSeasonID: &providerSeasonID,
+				Name:             "Premier League",
+				Country:          "England",
+				Division:         &division,
+				Season:           &season,
+				Round:            &round,
+				Active:           true,
+				CreatedAt:        time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+				UpdatedAt:        time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
 			},
 			assert: func(tt *testing.T, output *TournamentOutput) {
 				assert.Equal(tt, uint(123), output.ID)
+				assert.Equal(tt, 39, *output.ProviderID)
+				assert.Equal(tt, 57891, *output.ProviderSeasonID)
 				assert.Equal(tt, "Premier League", output.Name)
 				assert.Equal(tt, "England", output.Country)
 				assert.Equal(tt, 1, *output.Division)
@@ -542,20 +550,24 @@ func TestToTournamentOutput(t *testing.T) {
 		{
 			name: "handles nil optional fields",
 			input: &Tournament{
-				ID:        123,
-				Name:      "La Liga",
-				Country:   "Spain",
-				Division:  nil,
-				Season:    nil,
-				Round:     nil,
-				Active:    true,
-				CreatedAt: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
-				UpdatedAt: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
+				ID:               123,
+				ProviderID:       nil,
+				ProviderSeasonID: nil,
+				Name:             "La Liga",
+				Country:          "Spain",
+				Division:         nil,
+				Season:           nil,
+				Round:            nil,
+				Active:           true,
+				CreatedAt:        time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+				UpdatedAt:        time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
 			},
 			assert: func(tt *testing.T, output *TournamentOutput) {
 				assert.Equal(tt, uint(123), output.ID)
 				assert.Equal(tt, "La Liga", output.Name)
 				assert.Equal(tt, "Spain", output.Country)
+				assert.Nil(tt, output.ProviderID)
+				assert.Nil(tt, output.ProviderSeasonID)
 				assert.Nil(tt, output.Division)
 				assert.Nil(tt, output.Season)
 				assert.Nil(tt, output.Round)

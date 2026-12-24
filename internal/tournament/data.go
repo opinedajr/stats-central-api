@@ -31,13 +31,15 @@ type TournamentFilter struct {
 }
 
 type TournamentOutput struct {
-	ID        uint      `json:"id"`
-	Name      string    `json:"name"`
-	Country   string    `json:"country"`
-	Division  *int      `json:"division"`
-	Season    *string   `json:"season"`
-	Round     *int      `json:"round"`
-	Active    bool      `json:"active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID               uint      `json:"id"`
+	ProviderID       *int      `json:"provider_id"`
+	ProviderSeasonID *int      `json:"provider_season_id"`
+	Name             string    `json:"name"`
+	Country          string    `json:"country"`
+	Division         *int      `json:"division"`
+	Season           *string   `json:"season"`
+	Round            *int      `json:"round"`
+	Active           bool      `json:"active"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
